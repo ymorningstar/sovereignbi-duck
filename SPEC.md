@@ -70,6 +70,7 @@ makes a regression in the SQL or the engine visible without trusting the chart.
 - `document.documentElement.dir` flips between `ltr` and `rtl`; layout uses logical CSS
   properties so cards and charts mirror.
 - Numbers and months are formatted with `Intl` for the active locale.
+- The chosen language persists in `localStorage`, with `?lang=ar` as the first-visit fallback.
 - Arabic translations are provided for the interface; the dataset column names stay
   English because that is the CSV contract.
 

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Prove the DuckDB assets are bundled locally
+        run: |
+          set -euo pipefail
+          wasm=$(ls dist/assets/*.wasm)
+          worker=$(ls dist/assets/*worker*.js)
+          test -s "$wasm"
+          test -s "$worker"
+          size=$(stat -c%s "$wasm")
+          echo "wasm: $wasm ($size bytes)"
+          echo "worker: $worker"
+          test "$size" -gt 30000000
+          if grep -l "cdn.jsdelivr.net\|unpkg.com" dist/assets/index-*.js; then
+            echo "remote asset reference found" >&2
+            exit 1
+          fi

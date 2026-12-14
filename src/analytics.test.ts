@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   PANEL_COLUMNS,
+  REQUIRED_COLUMNS,
   asNumber,
   buildProof,
   buildQueries,
@@ -122,5 +124,28 @@ describe("buildProof", () => {
     const a = await buildProof("plans", "q", [{ plan: "Starter", mrr: 10, accounts: 1 }]);
     const b = await buildProof("plans", "q", [{ plan: "Starter", mrr: 11, accounts: 1 }]);
     expect(a.hash).not.toBe(b.hash);
+  });
+});
+
+describe("sample export", () => {
+  const csv = readFileSync(new URL("../examples/mena-subscriptions.csv", import.meta.url), "utf8");
+  const [header, ...lines] = csv.trim().split(/\r?\n/);
+
+  it("ships the documented columns in order", () => {
+    expect(header!.split(",")).toEqual([...REQUIRED_COLUMNS]);
+  });
+
+  it("keeps every row numeric and internally consistent", () => {
+    expect(lines.length).toBeGreaterThan(100);
+    for (const line of lines) {
+      const cells = line.split(",");
+      expect(cells).toHaveLength(REQUIRED_COLUMNS.length);
+      const [month, cohort, , accounts, mrr, churned] = cells;
+      expect(month).toMatch(/^\d{4}-\d{2}$/);
+      expect(String(month) >= String(cohort)).toBe(true);
+      expect(Number(accounts)).toBeGreaterThan(0);
+      expect(Number(mrr)).toBeGreaterThan(0);
+      expect(Number(churned)).toBeGreaterThanOrEqual(0);
+    }
   });
 });

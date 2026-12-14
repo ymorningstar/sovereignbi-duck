@@ -142,3 +142,9 @@ export const strings: Record<Lang, Strings> = {
 export function isLang(value: unknown): value is Lang {
   return value === "en" || value === "ar";
 }
+
+export function initialLanguage(stored: string | null, search: string): Lang {
+  if (isLang(stored)) return stored;
+  const requested = new URLSearchParams(search).get("lang");
+  return isLang(requested) ? requested : "en";
+}

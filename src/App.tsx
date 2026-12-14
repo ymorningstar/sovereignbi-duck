@@ -20,7 +20,9 @@ import {
   formatCurrency,
   formatPercent,
 } from "./format";
-import { strings, type Lang } from "./i18n";
+import { initialLanguage, strings, type Lang } from "./i18n";
+
+const LANGUAGE_KEY = "sovereignbi.language";
 
 interface Kpis {
   mrr: number;
@@ -59,7 +61,13 @@ type ReplayState = { status: "idle" | "checking" | "match" | "mismatch"; hash?: 
 function App() {
   const engine = useRef(getEngine()).current;
   const started = useRef(false);
-  const [lang, setLang] = useState<Lang>("en");
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      return initialLanguage(localStorage.getItem(LANGUAGE_KEY), window.location.search);
+    } catch {
+      return initialLanguage(null, window.location.search);
+    }
+  });
   const [source, setSource] = useState<{ kind: "demo" | "upload"; name: string }>({
     kind: "demo",
     name: "",
@@ -86,6 +94,11 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    try {
+      localStorage.setItem(LANGUAGE_KEY, lang);
+    } catch {
+      // Storage can be disabled; the session still works without persistence.
+    }
   }, [lang]);
 
   const refreshOptions = async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLang, strings } from "./i18n";
+import { initialLanguage, isLang, strings } from "./i18n";
 
 describe("translations", () => {
   it("cover the same keys in both languages", () => {
@@ -25,5 +25,15 @@ describe("translations", () => {
     expect(isLang("ar")).toBe(true);
     expect(isLang("fr")).toBe(false);
     expect(isLang(null)).toBe(false);
+  });
+});
+
+describe("initialLanguage", () => {
+  it("prefers stored choice, then the URL, then English", () => {
+    expect(initialLanguage("ar", "?lang=en")).toBe("ar");
+    expect(initialLanguage("fr", "?lang=ar")).toBe("ar");
+    expect(initialLanguage(null, "?lang=en")).toBe("en");
+    expect(initialLanguage(null, "")).toBe("en");
+    expect(initialLanguage(null, "?lang=fr")).toBe("en");
   });
 });

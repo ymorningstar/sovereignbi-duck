@@ -68,6 +68,23 @@ export function MrrTrend({ data, lang }: { data: TrendDatum[]; lang: Lang }) {
           ) : null;
         })}
       </svg>
+      <table className="visually-hidden">
+        <caption>MRR by month</caption>
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col">MRR</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((point) => (
+            <tr key={point.month}>
+              <th scope="row">{formatMonth(point.month, lang)}</th>
+              <td>{formatCurrency(point.mrr, lang)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

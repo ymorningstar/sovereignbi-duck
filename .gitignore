@@ -4,6 +4,7 @@ coverage/
 .vite/
 *.local
 *.tsbuildinfo
+benchmarks/tmp/
 .env
 .env.*
 !.env.example

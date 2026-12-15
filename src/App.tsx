@@ -43,7 +43,7 @@ import {
   formatCurrency,
   formatPercent,
 } from "./format";
-import { initialLanguage, strings, type Lang } from "./i18n";
+import { initialLanguage, strings, type Lang, type Strings } from "./i18n";
 
 const LANGUAGE_KEY = "sovereignbi.language";
 
@@ -80,6 +80,8 @@ interface Dashboard {
 }
 
 type ReplayState = { status: "idle" | "checking" | "match" | "mismatch"; hash?: string };
+
+type Status = { key: keyof Strings; count?: number } | { raw: string } | null;
 
 interface ExploreData {
   profiles: ColumnProfile[];
@@ -126,9 +128,17 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [replayingAll, setReplayingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<Status>(null);
 
   const t = strings[lang];
+  const statusText =
+    status === null
+      ? ""
+      : "raw" in status
+        ? status.raw
+        : status.count === undefined
+          ? t[status.key]
+          : `${formatCount(status.count, lang)} ${t[status.key]}.`;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -275,15 +285,15 @@ function App() {
   const loadDemo = async () => {
     setBusy(true);
     setError(null);
-    setStatus(t.loading);
+    setStatus({ key: "loading" });
     try {
       const demo = generateDemoCsv();
       const info = await engine.loadCsv(demo.csv);
       await applyLoadedInfo(info, "demo", demo.label);
-      setStatus(t.ready);
+      setStatus({ key: "ready" });
     } catch (caught) {
       setError(errorMessage(caught));
-      setStatus("");
+      setStatus(null);
     } finally {
       setBusy(false);
     }
@@ -306,16 +316,16 @@ function App() {
     }
     setBusy(true);
     setError(null);
-    setStatus(t.uploading);
+    setStatus({ key: "uploading" });
     try {
       const payload: string | Uint8Array =
         format === "csv" ? await file.text() : new Uint8Array(await file.arrayBuffer());
       const info = await engine.loadFile(payload, format);
       const nextMode = await applyLoadedInfo(info, "upload", file.name);
-      setStatus(nextMode === "cohort" ? t.ready : t.exploreReady);
+      setStatus({ key: nextMode === "cohort" ? "ready" : "exploreReady" });
     } catch (caught) {
       setError(errorMessage(caught));
-      setStatus("");
+      setStatus(null);
     } finally {
       setBusy(false);
     }
@@ -324,7 +334,7 @@ function App() {
   const loadExploreSample = async () => {
     setBusy(true);
     setError(null);
-    setStatus(t.loading);
+    setStatus({ key: "loading" });
     try {
       const response = await fetch("samples/orders-sample.parquet");
       if (!response.ok) {
@@ -333,10 +343,10 @@ function App() {
       const payload = new Uint8Array(await response.arrayBuffer());
       const info = await engine.loadFile(payload, "parquet");
       await applyLoadedInfo(info, "upload", "orders-sample.parquet");
-      setStatus(t.exploreReady);
+      setStatus({ key: "exploreReady" });
     } catch (caught) {
       setError(errorMessage(caught));
-      setStatus("");
+      setStatus(null);
     } finally {
       setBusy(false);
     }
@@ -346,15 +356,15 @@ function App() {
     if (!datasetInfo) return;
     setBusy(true);
     setError(null);
-    setStatus(t.loading);
+    setStatus({ key: "loading" });
     try {
       setMode("explore");
       setDashboard(null);
       await loadExploration(datasetInfo);
-      setStatus(t.exploreReady);
+      setStatus({ key: "exploreReady" });
     } catch (caught) {
       setError(errorMessage(caught));
-      setStatus("");
+      setStatus(null);
     } finally {
       setBusy(false);
     }
@@ -364,15 +374,15 @@ function App() {
     if (!datasetInfo || datasetMode(datasetInfo.columns) !== "cohort") return;
     setBusy(true);
     setError(null);
-    setStatus(t.loading);
+    setStatus({ key: "loading" });
     try {
       setMode("cohort");
       await refreshOptions();
       await execute(filters.plan, filters.cohort);
-      setStatus(t.ready);
+      setStatus({ key: "ready" });
     } catch (caught) {
       setError(errorMessage(caught));
-      setStatus("");
+      setStatus(null);
     } finally {
       setBusy(false);
     }
@@ -388,7 +398,7 @@ function App() {
     try {
       const rows = await engine.query(sqlText);
       setSqlRows(rows);
-      setStatus(`${rows.length} ${t.queryRows}.`);
+      setStatus({ key: "queryRows", count: rows.length });
     } catch (caught) {
       setSqlError(errorMessage(caught));
       setSqlRows(null);
@@ -400,13 +410,13 @@ function App() {
   const applyFilters = async () => {
     setBusy(true);
     setError(null);
-    setStatus(t.loading);
+    setStatus({ key: "loading" });
     try {
       await execute(filters.plan, filters.cohort);
-      setStatus(t.ready);
+      setStatus({ key: "ready" });
     } catch (caught) {
       setError(errorMessage(caught));
-      setStatus("");
+      setStatus(null);
     } finally {
       setBusy(false);
     }
@@ -616,7 +626,7 @@ function App() {
           </p>
         )}
         <p className="status" aria-live="polite">
-          {status}
+          {statusText}
         </p>
 
         {mode === "explore" && explore && datasetInfo && (

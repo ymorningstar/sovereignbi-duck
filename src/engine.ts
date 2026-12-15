@@ -2,13 +2,18 @@ import * as duckdb from "@duckdb/duckdb-wasm";
 import mvpWasmUrl from "@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url";
 import mvpWorkerUrl from "@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url";
 
-export const MAX_CSV_BYTES = 64 * 1024 * 1024;
-export const VIEW_NAME = "subscriptions";
+export const MAX_FILE_BYTES = 64 * 1024 * 1024;
+export const MAX_CSV_BYTES = MAX_FILE_BYTES;
+export const VIEW_NAME = "data";
+export const COHORT_VIEW = "subscriptions";
+
+export type FileFormat = "csv" | "parquet";
 
 export interface SnapshotInfo {
   columns: string[];
   types: Record<string, string>;
   rowCount: number;
+  format: FileFormat;
 }
 
 export type Row = Record<string, unknown>;
@@ -77,20 +82,43 @@ export class BiEngine {
     return database;
   }
 
-  async loadCsv(csv: string): Promise<SnapshotInfo> {
-    if (csv.length > MAX_CSV_BYTES) {
-      throw new Error(`CSV exceeds the ${MAX_CSV_BYTES / (1024 * 1024)} MB limit.`);
+  async loadFile(payload: string | Uint8Array, format: FileFormat = "csv"): Promise<SnapshotInfo> {
+    const size =
+      typeof payload === "string" ? new TextEncoder().encode(payload).byteLength : payload.byteLength;
+    if (size > MAX_FILE_BYTES) {
+      throw new Error(`Snapshot exceeds the ${MAX_FILE_BYTES / (1024 * 1024)} MB limit.`);
+    }
+    if (format !== "csv" && format !== "parquet") {
+      throw new Error(`Unsupported file format: ${String(format)}.`);
     }
     const database = await this.getDatabase();
     const previousFile = this.file;
-    const fileName = `sovereignbi-${this.revision}.csv`;
+    const fileName = `sovereignbi-${this.revision}.${format}`;
     this.revision += 1;
-    await database.registerFileText(fileName, csv);
+    if (format === "csv") {
+      if (typeof payload !== "string") {
+        throw new Error("CSV snapshots must be registered as text.");
+      }
+      await database.registerFileText(fileName, payload);
+    } else {
+      if (!(payload instanceof Uint8Array)) {
+        throw new Error("Parquet snapshots must be registered as binary buffers.");
+      }
+      await database.registerFileBuffer(fileName, payload);
+    }
     const connection = await database.connect();
     try {
+      const source =
+        format === "csv"
+          ? `read_csv_auto('${fileName}', header = true, sample_size = 20480)`
+          : `read_parquet('${fileName}')`;
       await connection.query(
-        `CREATE OR REPLACE VIEW ${VIEW_NAME} AS ` +
-          `SELECT * FROM read_csv_auto('${fileName}', header = true, sample_size = 20480)`,
+        `CREATE OR REPLACE VIEW ${VIEW_NAME} AS SELECT * FROM ${source}`,
+      );
+      // The cohort panels keep their original view name; in exploration mode this
+      // view simply exists with whatever columns the file happened to contain.
+      await connection.query(
+        `CREATE OR REPLACE VIEW ${COHORT_VIEW} AS SELECT * FROM ${VIEW_NAME}`,
       );
       this.file = fileName;
       const described = tableToRows(
@@ -114,10 +142,15 @@ export class BiEngine {
         columns: described.map((row) => String(row.column_name)),
         types,
         rowCount: Number(counted[0]?.n ?? 0),
+        format,
       };
     } finally {
       await connection.close();
     }
+  }
+
+  async loadCsv(csv: string): Promise<SnapshotInfo> {
+    return this.loadFile(csv, "csv");
   }
 
   async query(sql: string): Promise<Row[]> {

@@ -9,6 +9,10 @@ A bilingual business-intelligence workbench that runs a real SQL engine inside t
 ![React](https://img.shields.io/badge/React-19.3-61dafb)
 ![English and Arabic UI](https://img.shields.io/badge/UI-English%20%7C%20Arabic-success)
 
+![Live Demo](docs/demo.gif)
+
+*Recorded from the running app: cohort dashboard → one-click Parquet profiling → status distribution → read-only SQL result → Arabic RTL.*
+
 Upload a subscription export, filter by plan and cohort, read four panels, then export an audit bundle containing the exact SQL and SHA-256 hash behind each panel. Any other CSV or Parquet file switches the app into free exploration instead of failing the column contract. Neither path sends a byte off the machine, and there is no backend to trust.
 
 ## The trade cloud dashboards ask you to make
@@ -216,9 +220,9 @@ Full method and environment are in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.
 
 | Scenario | Result |
 | --- | --- |
-| Build | 163 modules, 880 ms (run after tests, warm disk cache) |
-| Tests | 80 tests in 6 files, 526 ms |
-| Bundle | 448.04 kB app JS (124.53 kB gzip), 10.29 kB CSS (2.86 kB gzip) + 39.36 MB WASM (8.86 MB gzip) |
+| Build | 163 modules, 1.18 s (run after tests, warm disk cache) |
+| Tests | 80 tests in 6 files, 636 ms |
+| Bundle | 448.22 kB app JS (124.59 kB gzip), 10.29 kB CSS (2.86 kB gzip) + 39.36 MB WASM (8.86 MB gzip) |
 | First KPI after reload | 8.61 s cold, 8.52 s with a warm HTTP cache |
 | Demo 171 rows: filter + four proofs | 168 ms |
 | Demo 171 rows: replay all proofs | 182 ms |

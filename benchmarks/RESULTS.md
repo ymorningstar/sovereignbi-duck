@@ -19,12 +19,12 @@ measurement from a warm browser tab. Re-run them yourself with the commands at t
 
 | Check | Result |
 | --- | --- |
-| `npm run build` | 163 modules transformed, 880 ms |
-| App JS | 448.04 kB (124.53 kB gzip) |
+| `npm run build` | 163 modules transformed, 1.18 s |
+| App JS | 448.22 kB (124.59 kB gzip) |
 | CSS | 10.29 kB (2.86 kB gzip) |
 | DuckDB worker | 844.64 kB |
 | DuckDB WASM | 39,362.65 kB (8,863.96 kB gzip) |
-| `npm test` | 6 files, 80 tests, 526 ms |
+| `npm test` | 6 files, 80 tests, 636 ms |
 
 The build figure above is the post-test run with a warm disk cache.
 

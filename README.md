@@ -1,6 +1,6 @@
 # sovereignbi-duck
 
-A bilingual business-intelligence workbench that runs a real SQL engine inside the browser tab, shows the query behind every number, and can replay that query to prove the number has not drifted.
+A bilingual business-intelligence workbench that runs a real SQL engine inside the browser tab. Upload a subscription export for four proof-backed panels, or drop in any CSV/Parquet table and profile it — columns, nulls, ranges, duplicates, distributions, and a read-only SQL console.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-success)
 ![CI](https://github.com/ymorningstar/sovereignbi-duck/actions/workflows/ci.yml/badge.svg)
@@ -9,7 +9,7 @@ A bilingual business-intelligence workbench that runs a real SQL engine inside t
 ![React](https://img.shields.io/badge/React-19.3-61dafb)
 ![English and Arabic UI](https://img.shields.io/badge/UI-English%20%7C%20Arabic-success)
 
-Upload a subscription export, filter by plan and cohort, read four panels, then export an audit bundle containing the exact SQL and SHA-256 hash behind each panel. The CSV never leaves the machine, and there is no backend to trust.
+Upload a subscription export, filter by plan and cohort, read four panels, then export an audit bundle containing the exact SQL and SHA-256 hash behind each panel. Any other CSV or Parquet file switches the app into free exploration instead of failing the column contract. Neither path sends a byte off the machine, and there is no backend to trust.
 
 ## The trade cloud dashboards ask you to make
 
@@ -31,6 +31,19 @@ sovereignbi-duck keeps the convenience of a dashboard and drops the upload. Duck
 | Cohort retention | What share of each acquisition cohort is still active per month | first-month join, `accounts / start_accounts` |
 
 Two filters, plan and cohort, apply to all four panels. Values are read from the loaded data, escaped as SQL string literals (single quotes doubled), and re-validated before a query is built. The SQL for the current filter state is what appears in the proof cards and what replay re-executes.
+
+## When the file is not a subscription export
+
+Not every table is MRR by plan and cohort. Detection is automatic: if the file contains all six subscription columns the cohort workbench loads; otherwise the app profiles whatever is there instead of rejecting the upload.
+
+Exploration mode answers the first ten minutes of questions about an unfamiliar export:
+
+- **One-scan column profile.** Row count, column count, null cells, duplicate rows, then per column: DuckDB type, null count, distinct count, min/max range, and mean for numeric types — all from a single SQL statement whose text is disclosed under the distribution panel.
+- **Distribution, numeric or categorical.** Numeric columns get a ten-bin histogram over the observed range; text, date, and boolean columns get a top-12 value table with share of rows. Pick any column from the dropdown.
+- **A read-only SQL console.** One `SELECT` or `WITH` statement, no stacked statements, no DDL, no `COPY`/`EXPORT`/`PRAGMA`. Valid statements run against the same `data` view the profiler uses, and results appear as a table of their own.
+- **The generic sample.** `orders-sample.parquet` ships with the build and loads from the header in one click: 48 order rows, 8 columns, including null revenues on cancelled orders, so null handling is visible rather than claimed.
+
+The sample is deliberately an operations export (orders, regions, channels, statuses), not another subscription file, because the point of the mode is unfamiliar schemas. Column names are quoted with doubled quotes before they reach SQL; unusual identifiers therefore survive without becoming injection points. Date and timestamp bounds arrive from Arrow as epoch milliseconds and are rendered as `YYYY-MM-DD` rather than raw integers.
 
 ## The proof habit
 
@@ -76,9 +89,9 @@ One row is one aggregate cell: a plan, inside a cohort, in a snapshot month.
 | `mrr` | number | monthly recurring revenue in USD |
 | `churned_accounts` | integer | accounts lost in that month |
 
-All six columns are required. Column names stay English because they are the file contract; the interface, labels, numbers, and direction switch between English and Arabic.
+All six columns are required **for the cohort workbench**. If any is missing, the same file still loads — the app simply switches to free exploration, where no column contract applies beyond being readable by DuckDB's CSV sniffer or its Parquet reader. Column names stay English because they are the file contract; the interface, labels, numbers, and direction switch between English and Arabic.
 
-A 171-row example ships at `examples/mena-subscriptions.csv` (three plans, six cohorts, twelve months). The in-app demo is generated deterministically in TypeScript with different totals; it is synthetic and labelled as such in the UI.
+A 171-row example ships at `examples/mena-subscriptions.csv` (three plans, six cohorts, twelve months). A second, non-cohort fixture ships at `public/samples/orders-sample.parquet` (48 orders, 8 columns, null revenue for cancelled orders) and is reachable from the header button. The in-app demo is generated deterministically in TypeScript with different totals; it is synthetic and labelled as such in the UI.
 
 **Churn definition:** `churned_accounts / accounts` within the latest snapshot month. It is not annualised and not logo churn against a prior period. The UI repeats this definition next to the number.
 
@@ -104,7 +117,7 @@ npm ci
 npm run dev
 ```
 
-Open the printed localhost URL. The demo dashboard loads on its own; use **Upload CSV** for your own export, or open `examples/mena-subscriptions.csv` from the clone.
+Open the printed localhost URL. The demo dashboard loads on its own; use **Upload CSV or Parquet** for your own file, open `examples/mena-subscriptions.csv` from the clone to exercise cohort mode, or press **Explore sample table** to profile the shipped Parquet fixture without downloading anything.
 
 Production build:
 
@@ -122,7 +135,9 @@ There is no config file and there are no secrets. The knobs are in the browser:
 | Setting | Where | Default | Effect |
 | --- | --- | --- | --- |
 | Language | toggle in the header, `?lang=ar`, or `localStorage["sovereignbi.language"]` | `en` | UI strings, number/month formatting, `dir="ltr"` or `dir="rtl"` |
-| Upload limit | `MAX_CSV_BYTES` in `src/engine.ts` | 64 MB | larger files are rejected with an explanatory error |
+| Upload format | file picker or header buttons | `.csv`, `.parquet` | other extensions are rejected before any bytes are read |
+| Upload limit | `MAX_FILE_BYTES` in `src/engine.ts` | 64 MB | larger CSV or Parquet files are rejected with an explanatory error |
+| Exploration console | text area in the Free SQL panel | read-only `SELECT`/`WITH` | writes, DDL, `COPY`, `EXPORT`, `PRAGMA`, and stacked statements are refused client-side |
 | Worker bundle | `src/engine.ts` imports | local `duckdb-mvp.wasm` and worker JS | assets are bundled with the app, never fetched from a CDN |
 
 The language choice is stored locally and wins over `?lang`; the URL parameter is the fallback for a first visit. Storage failures (private mode, disabled storage) are caught and the session continues.
@@ -147,18 +162,27 @@ Toggle the header control to Arabic. The layout mirrors to RTL, labels and Intl-
 
 Screenshot both directions for a handover, and attach the audit JSON so the receiving team can reproduce the same state.
 
+### 4. A ten-minute profile of an unfamiliar export
+
+A supplier sends a 250 MB Parquet dump, or an internal team exports an order log nobody has documented. Drop it in: the app detects that no subscription columns exist and profiles every column in one scan. The null count tells you which statuses carry missing revenue; the distinct count exposes statuses and channels; the histogram shows a plausible order-value range.
+
+Then type a question in SQL — `SELECT status, COUNT(*) AS orders, ROUND(AVG(revenue_usd), 2) AS avg FROM data GROUP BY 1 ORDER BY orders DESC` — and compare it with the profiler's numbers. Both the profile query and the console query are visible, so the definitions stay inspectable. When the schema is understood, aggregate it upstream into the six-column contract and switch back to the proof-backed dashboard.
+
 ## How the pieces fit
 
 ```mermaid
 flowchart LR
-  CSV[Local CSV file] -->|file input| UI[React dashboard]
+  CSV[Local CSV or Parquet] -->|file input| UI[React shell]
   UI -->|registerFile + SQL| W[Web Worker]
   W --> DB[DuckDB-WASM 1.32<br/>MVP bundle, single thread]
   DB -->|Arrow result rows| W
   W -->|rows| UI
-  UI -->|canonical projection| H[SHA-256 proof per panel]
+  UI -->|six subscription columns?| M{Mode}
+  M -->|yes| P[Four cohort panels]
+  P -->|canonical projection| H[SHA-256 proof per panel]
   H -->|Replay re-runs SQL| W
-  UI -->|Export audit JSON| FILE[sovereignbi-audit.json]
+  P -->|Export audit JSON| FILE[sovereignbi-audit.json]
+  M -->|no| E[Profile, distribution,<br/>read-only SQL console]
 ```
 
 No request carries the dataset off the machine. The worker and WASM binary are imported from the app bundle with `?url`, loaded through an `importScripts` shim, and resolved to absolute URLs so the worker can start from a blob without a network dependency.
@@ -166,16 +190,21 @@ No request carries the dataset off the machine. The worker and WASM binary are i
 ```text
 src/
   analytics.ts        panel ids, column contract, escaped filter SQL, query builder, canonical hashing
+  explore.ts          mode detection, profiling/histogram/top-values SQL, alias readers, read-only guard
   demo.ts             deterministic synthetic subscriptions used by "Reset demo"
-  engine.ts           local DuckDB-WASM worker lifecycle, CSV registration, query, 64 MB guard
+  engine.ts           DuckDB-WASM worker lifecycle, CSV/Parquet registration, mode-agnostic data view
   format.ts           Intl currency/percent/count/month formatting for en-US and ar-EG
   i18n.ts             English and Arabic dictionaries, language resolution and persistence helper
   charts.ts           pure geometry: nice axis ticks, line paths, bar fractions, retention matrix
   components/Charts.tsx  SVG trend, plan bars, cohort heatmap, hidden data table for screen readers
-  App.tsx             dashboard state, filters, proofs, replay, audit export, language toggle
+  App.tsx             dashboard/exploration state, filters, proofs, replay, audit export, SQL console
   styles.css          editorial light theme, logical properties for RTL
+  explore.test.ts     31 tests over detection, generated SQL, readers, date display, guard
 examples/
-  mena-subscriptions.csv   171-row uploadable fixture
+  mena-subscriptions.csv   171-row cohort fixture
+public/samples/
+  orders-sample.csv        48-row non-cohort fixture (source)
+  orders-sample.parquet    the same table in Parquet, served to the one-click demo
 benchmarks/
   generate-benchmark-csv.mjs  deterministic 72k-row aggregate export
   RESULTS.md                  measured numbers and method
@@ -187,12 +216,13 @@ Full method and environment are in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.
 
 | Scenario | Result |
 | --- | --- |
-| Build | 162 modules, 1.44 s |
-| Tests | 49 tests in 5 files, 620 ms |
-| Bundle | 434.59 kB app JS (120.61 kB gzip) + 39.36 MB WASM (8.86 MB gzip) |
+| Build | 163 modules, 880 ms (run after tests, warm disk cache) |
+| Tests | 80 tests in 6 files, 526 ms |
+| Bundle | 448.04 kB app JS (124.53 kB gzip), 10.29 kB CSS (2.86 kB gzip) + 39.36 MB WASM (8.86 MB gzip) |
 | First KPI after reload | 8.61 s cold, 8.52 s with a warm HTTP cache |
 | Demo 171 rows: filter + four proofs | 168 ms |
 | Demo 171 rows: replay all proofs | 182 ms |
+| Explore sample (48-row Parquet): click to profile + distribution | 123 ms, engine already instantiated |
 | 72,000-row, 2.58 MB export: upload to first render | 4.42 s |
 | 72,000 rows: filtered re-query, warm | 1.06 s - 1.17 s |
 | 72,000 rows: replay all proofs | 1.06 s |
@@ -202,10 +232,12 @@ The WASM compile dominates startup, and the numbers say so instead of hiding it.
 ## Where it stops
 
 - **First KPI is slow.** Around eight seconds on this machine, because a 39 MB analytical engine has to be compiled. The shell paints earlier, but this is not a lightweight chart library and the README will not pretend otherwise.
-- **The contract is aggregate exports.** One row per plan/cohort/month cell. A raw per-account export should be aggregated upstream; the app caps uploads at 64 MB rather than pretending to be a warehouse.
+- **The dashboard contract is aggregate exports.** One row per plan/cohort/month cell for the four proof-backed panels. Raw per-account exports belong in exploration mode, and both paths cap uploads at 64 MB rather than pretending to be a warehouse.
 - **Single-thread MVP bundle.** The multithreaded and exception-handling DuckDB bundles are not wired up, so large scans use one worker thread.
 - **No persistence or accounts.** Reloading the tab loses the uploaded file and the proof state; export the audit JSON and keep the CSV if you need to reproduce a session.
-- **No SQL editor.** The four panels are fixed. The SQL is visible and replayable, not user-editable.
+- **The console is read-only and unsaved.** One `SELECT`/`WITH` statement at a time; queries are not persisted, results cannot be downloaded, and a `SELECT *` over a huge table will render every returned row until the tab slows down. It is a first-look tool, not a notebook.
+- **The profiler is descriptive.** Nulls, distinct values, ranges, means, and ten equal-width bins do not test hypotheses or choose bins statistically; outliers stretch the histogram because the range is min/max, not percentile-based.
+- **Exploration profiles the file as parsed.** DuckDB's sniffer may infer a column as VARCHAR where a typed source would have used a date; the profile reports the inferred type, which is the type the queries actually see.
 - **No scheduled refresh or alerts.** It is a workbench, not a monitoring service.
 - **Arabic covers the interface, not the file.** Column names and SQL remain English by design.
 - **CSV dialect is DuckDB's sniffer.** Delimiters and headers are inferred; unusual encodings may need fixing upstream.
@@ -223,7 +255,10 @@ SQL is the artefact this project is built around. Keeping a real analytical engi
 The replayed query produced a different canonical projection from the one hashed at render time. Since the SQL and filters are fixed for that proof, that points to a changed engine bundle or changed underlying view — the case the proof exists to surface.
 
 **Can I use my own schema?**
-Not without editing `src/analytics.ts`. The column contract is enforced at upload; the SQL assumes it.
+Yes, in exploration mode: any CSV or Parquet table loads and is profiled with no column contract. The four proof-backed panels are the part that assumes the six subscription columns; to get those panels for a different schema, map the export in `src/analytics.ts` or aggregate upstream to the contract.
+
+**Does exploration work offline?**
+The sample ships in the build and both CSV and Parquet are parsed locally, so after the app itself has loaded there is no network request for either mode. The Parquet demo fetches its file from the same static origin that served the app, not from a third party.
 
 **Is the Arabic layout a translation layer or RTL?**
 Both. The dictionary switches strings, `document.documentElement.dir` switches direction, and the CSS uses logical properties so cards and chart axes mirror. Numbers and months use `Intl` with `ar-EG`.
@@ -237,7 +272,7 @@ npm test
 npm run build
 ```
 
-Then `npm run preview`, upload `examples/mena-subscriptions.csv`, and press **Replay all**; all four proof badges should read `Match`. The CI workflow repeats typecheck, tests, build, and additionally asserts that the DuckDB WASM and worker are present in `dist/assets` and that the app bundle contains no CDN references.
+Then `npm run preview`, upload `examples/mena-subscriptions.csv`, and press **Replay all**; all four proof badges should read `Match`. Press **Explore sample table** to check the other mode: the Parquet fixture should profile to 48 rows, 8 columns, 15 null cells, 0 duplicate rows, and status top values delivered 21 / cancelled 10 / returned 10 / shipped 7. The CI workflow repeats typecheck, tests, build, and additionally asserts that the DuckDB WASM and worker are present in `dist/assets` and that the app bundle contains no CDN references.
 
 ## License
 

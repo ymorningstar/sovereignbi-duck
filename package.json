@@ -1,9 +1,10 @@
 {
   "name": "sovereignbi-duck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Zero-upload bilingual BI workbench over DuckDB-WASM with replayable SQL proofs.",
+  "description": "Zero-upload bilingual BI workbench over DuckDB-WASM with replayable SQL proofs and free-table exploration.",
   "license": "MIT",
+  "author": "Youssif Abdelfattah <ymorningstar@users.noreply.github.com>",
   "type": "module",
   "scripts": {
     "dev": "vite",

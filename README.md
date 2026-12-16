@@ -132,6 +132,17 @@ npm run preview
 
 `dist/` is a static site. `npm run preview` is what the benchmarks used; any static file server will serve the same files. There is no Docker image because there is no server component to containerise, and no environment variables to configure.
 
+### Windows download without Node.js
+
+Tagged builds publish `sovereignbi-duck-<version>-windows-x64.zip` under
+[Releases](https://github.com/ymorningstar/sovereignbi-duck/releases/latest). Unzip it and
+double-click `start.cmd`: a loopback-only server starts on `127.0.0.1:4173` and opens the
+workbench in your default browser. The ZIP embeds a Node.js runtime, so the machine needs
+no Node install, but it is a portable launcher, not an installer, and it is unsigned, so
+SmartScreen may warn once. Before publishing, CI starts the packaged launcher, fetches the
+page and the 39 MB DuckDB module over loopback, and confirms that `..%2F` traversal returns
+403. Check the archive against `SHA256SUMS.txt`.
+
 ## Configuration
 
 There is no config file and there are no secrets. The knobs are in the browser:
